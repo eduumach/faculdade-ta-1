@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Football Analytics Dashboard</title>
+    <script src="https://cdn.socket.io/4.0.0/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: hsl(222.2 84% 4.9%);
+            color: hsl(210 40% 98%);
+            line-height: 1.5;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+
+        .header {
+            margin-bottom: 32px;
+            border-bottom: 1px solid hsl(217.2 32.6% 17.5%);
+            padding-bottom: 24px;
+        }
+
+        .header h1 {
+            font-size: 2.25rem;
+            font-weight: 700;
+            color: hsl(210 40% 98%);
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: hsl(215.4 16.3% 46.9%);
+            font-size: 1rem;
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 32px;
+            padding: 4px;
+            background: hsl(217.2 32.6% 17.5%);
+            border-radius: 8px;
+            width: fit-content;
+        }
+
+        .nav-tab {
+            padding: 8px 16px;
+            background: transparent;
+            border: none;
+            border-radius: 6px;
+            color: hsl(215.4 16.3% 46.9%);
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .nav-tab:hover {
+            color: hsl(210 40% 98%);
+            background: hsl(217.2 32.6% 25%);
+        }
+
+        .nav-tab.active {
+            background: hsl(210 40% 98%);
+            color: hsl(222.2 84% 4.9%);
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 24px;
+        }
+
+        .card {
+            background: hsl(217.2 32.6% 17.5%);
+            border: 1px solid hsl(217.2 32.6% 25%);
+            border-radius: 12px;
+            padding: 24px;
+            transition: all 0.2s;
+        }
+
+        .card:hover {
+            border-color: hsl(217.2 32.6% 35%);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        .player-name {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: hsl(210 40% 98%);
+        }
+
+        .player-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: hsl(215.4 16.3% 46.9%);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: hsl(142.1 76.2% 36.3%);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .metric {
+            background: hsl(222.2 84% 4.9%);
+            border: 1px solid hsl(217.2 32.6% 25%);
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            color: hsl(215.4 16.3% 46.9%);
+            text-transform: uppercase;
+            letter-spacing: 0.025em;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: hsl(210 40% 98%);
+        }
+
+        .metric-unit {
+            font-size: 0.875rem;
+            color: hsl(215.4 16.3% 46.9%);
+            margin-left: 4px;
+        }
+
+        .heart-rate .metric-value { color: hsl(0 84.2% 60.2%); }
+        .speed .metric-value { color: hsl(221.2 83.2% 53.3%); }
+        .position .metric-value { color: hsl(142.1 76.2% 36.3%); }
+
+        .field-container {
+            margin-bottom: 16px;
+        }
+
+        .field-controls {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .field-controls button {
+            padding: 8px 12px;
+            background: hsl(222.2 84% 4.9%);
+            border: 1px solid hsl(217.2 32.6% 25%);
+            border-radius: 6px;
+            color: hsl(215.4 16.3% 46.9%);
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .field-controls button:hover {
+            color: hsl(210 40% 98%);
+            border-color: hsl(217.2 32.6% 35%);
+        }
+
+        .field-controls button.active {
+            background: hsl(210 40% 98%);
+            color: hsl(222.2 84% 4.9%);
+            border-color: hsl(210 40% 98%);
+        }
+
+        .field-visualization {
+            width: 100%;
+            height: 200px;
+            background: linear-gradient(135deg, hsl(142.1 76.2% 36.3%), hsl(142.1 76.2% 46.3%));
+            position: relative;
+            border-radius: 8px;
+            border: 1px solid hsl(217.2 32.6% 25%);
+            overflow: hidden;
+        }
+
+        .field-lines {
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(90deg, rgba(255,255,255,0.2) 1px, transparent 1px),
+                linear-gradient(rgba(255,255,255,0.2) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        .player-position {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background: hsl(210 40% 98%);
+            border: 2px solid hsl(222.2 84% 4.9%);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+
+        .heat-point {
+            position: absolute;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        .timestamp {
+            font-size: 11px;
+            color: hsl(215.4 16.3% 46.9%);
+            text-align: center;
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid hsl(217.2 32.6% 25%);
+        }
+
+        .coordinates {
+            font-size: 12px;
+            color: hsl(215.4 16.3% 46.9%);
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Football Analytics Dashboard</h1>
+            <p>Real-time player tracking and performance monitoring system</p>
+        </div>
+
+        <div class="nav-tabs">
+            <button class="nav-tab active" id="allPlayers">Overview</button>
+            <button class="nav-tab" id="player1">Player 1</button>
+            <button class="nav-tab" id="player2">Player 2</button>
+            <button class="nav-tab" id="player3">Player 3</button>
+        </div>
+
+        <div id="sensorData" class="dashboard-grid"></div>
+    </div>
+
+    <script>
+        const socket = io();
+        let currentView = 'all';
+        let showHeatMap = false;
+
+        socket.on('connect', () => {
+            console.log('Conectado ao servidor de sensores');
+            socket.emit('getAllPlayers');
+        });
+
+        socket.on('allPlayersData', (playersData) => {
+            if (currentView === 'all') {
+                displayAllPlayers(playersData);
+            }
+        });
+
+        socket.on('allPlayersUpdate', (sensorData) => {
+            if (currentView === 'all') {
+                updatePlayerCard(sensorData);
+            }
+        });
+
+        socket.on('sensorData', (data) => {
+            if (currentView === data.playerId) {
+                displaySinglePlayer(data);
+            }
+        });
+
+        function displayAllPlayers(playersData) {
+            const container = document.getElementById('sensorData');
+            container.innerHTML = '';
+
+            playersData.forEach(playerData => {
+                if (playerData) {
+                    container.appendChild(createPlayerCard(playerData));
+                }
+            });
+        }
+
+        function displaySinglePlayer(playerData) {
+            const container = document.getElementById('sensorData');
+            container.innerHTML = '';
+            container.appendChild(createPlayerCard(playerData));
+        }
+
+        function createPlayerCard(data) {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.id = `card-${data.playerId}`;
+
+            card.innerHTML = `
+                <div class="card-header">
+                    <div class="player-name">${data.name}</div>
+                    <div class="player-status">
+                        <div class="status-dot"></div>
+                        <span>Live</span>
+                    </div>
+                </div>
+
+                <div class="metrics-grid">
+                    <div class="metric heart-rate">
+                        <div class="metric-label">Heart Rate</div>
+                        <div class="metric-value">${data.heartRate}<span class="metric-unit">bpm</span></div>
+                    </div>
+
+                    <div class="metric speed">
+                        <div class="metric-label">Speed</div>
+                        <div class="metric-value">${data.speed}<span class="metric-unit">km/h</span></div>
+                    </div>
+
+                    <div class="metric position">
+                        <div class="metric-label">Position</div>
+                        <div class="metric-value coordinates">${data.position.x.toFixed(1)}, ${data.position.y.toFixed(1)}</div>
+                    </div>
+                </div>
+
+                <div class="field-container">
+                    <div class="field-controls">
+                        <button onclick="toggleHeatMap('${data.playerId}')">Heat Map</button>
+                        <button onclick="clearHeatMap('${data.playerId}')">Clear History</button>
+                    </div>
+
+                    <div class="field-visualization" id="field-${data.playerId}">
+                        <div class="field-lines"></div>
+                        <div class="player-position" style="left: ${data.position.x}%; top: ${data.position.y}%;"></div>
+                    </div>
+                </div>
+
+                <div class="timestamp">Last updated: ${new Date(data.timestamp).toLocaleTimeString()}</div>
+            `;
+
+            setTimeout(() => {
+                renderHeatMap(data.playerId, data.heatMap || []);
+            }, 0);
+
+            return card;
+        }
+
+        function renderHeatMap(playerId, heatMapData) {
+            const fieldElement = document.getElementById(`field-${playerId}`);
+            if (!fieldElement) return;
+
+            const existingHeatPoints = fieldElement.querySelectorAll('.heat-point');
+            existingHeatPoints.forEach(point => point.remove());
+
+            if (!showHeatMap || !heatMapData.length) return;
+
+            heatMapData.forEach((point, index) => {
+                const heatPoint = document.createElement('div');
+                heatPoint.className = 'heat-point';
+
+                const age = heatMapData.length - index;
+                const opacity = Math.max(0.1, age / heatMapData.length);
+
+                const size = Math.max(8, Math.min(25, point.intensity * 0.8));
+
+                const intensity = Math.min(255, point.intensity * 7);
+                const color = `rgba(${255 - intensity}, ${intensity}, 0, ${opacity})`;
+
+                heatPoint.style.left = `${point.x}%`;
+                heatPoint.style.top = `${point.y}%`;
+                heatPoint.style.width = `${size}px`;
+                heatPoint.style.height = `${size}px`;
+                heatPoint.style.backgroundColor = color;
+                heatPoint.style.boxShadow = `0 0 ${size/2}px ${color}`;
+
+                fieldElement.appendChild(heatPoint);
+            });
+        }
+
+        function toggleHeatMap(playerId) {
+            showHeatMap = !showHeatMap;
+
+            document.querySelectorAll('.field-controls button').forEach(btn => {
+                if (btn.textContent.includes('Heat Map')) {
+                    btn.classList.toggle('active', showHeatMap);
+                    btn.textContent = showHeatMap ? 'Hide Heat Map' : 'Heat Map';
+                }
+            });
+
+            if (currentView === 'all') {
+                Object.keys({player1: 1, player2: 1, player3: 1}).forEach(id => {
+                    const cardElement = document.getElementById(`card-${id}`);
+                    if (cardElement) {
+                        socket.emit('getAllPlayers');
+                    }
+                });
+            } else {
+                socket.emit('joinPlayer', currentView);
+            }
+        }
+
+        function clearHeatMap(playerId) {
+            socket.emit('clearHeatMap', playerId);
+        }
+
+        function updatePlayerCard(data) {
+            const existingCard = document.getElementById(`card-${data.playerId}`);
+            if (existingCard) {
+                const newCard = createPlayerCard(data);
+                existingCard.replaceWith(newCard);
+            }
+        }
+
+        document.getElementById('allPlayers').addEventListener('click', () => {
+            setActiveButton('allPlayers');
+            currentView = 'all';
+            socket.emit('getAllPlayers');
+        });
+
+        document.getElementById('player1').addEventListener('click', () => {
+            setActiveButton('player1');
+            currentView = 'player1';
+            socket.emit('joinPlayer', 'player1');
+        });
+
+        document.getElementById('player2').addEventListener('click', () => {
+            setActiveButton('player2');
+            currentView = 'player2';
+            socket.emit('joinPlayer', 'player2');
+        });
+
+        document.getElementById('player3').addEventListener('click', () => {
+            setActiveButton('player3');
+            currentView = 'player3';
+            socket.emit('joinPlayer', 'player3');
+        });
+
+        function setActiveButton(activeId) {
+            document.querySelectorAll('.nav-tab').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.getElementById(activeId).classList.add('active');
+        }
+
+        socket.emit('getAllPlayers');
+    </script>
+</body>
+
+</html>
